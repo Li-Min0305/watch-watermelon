@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>合成大西瓜 - 智能手表极速版</title>
+    <!-- Optimized viewport for smartwatches and mobile screens -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <style>
+        /* Base Reset */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0b14;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            touch-action: none; /* Disable double-tap-to-zoom, scrolling, and gestures */
+        }
+
+        /* Full Screen Canvas */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* Minimalistic Glassmorphic HUD overlay */
+        #hud {
+            position: absolute;
+            top: env(safe-area-inset-top, 8px);
+            left: 0;
+            width: 100%;
+            padding: 0 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none; /* Make clicks pass through to Canvas */
+            z-index: 10;
+        }
+
+        .score-container {
+            display: flex;
+            gap: 8px;
+        }
+
+        .score-box {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 4px 8px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 55px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        .score-label {
+            font-size: 8px;
+            color: rgba(255, 255, 255, 0.5);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 1px;
+        }
+
+        .score-number {
+            font-size: 14px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        #sound-btn {
+            pointer-events: auto; /* Enable touch interaction */
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #fff;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.2s, transform 0.1s;
+            outline: none;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        #sound-btn:active {
+            transform: scale(0.9);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Glassmorphic Game Over Screen Overlay */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(11, 11, 20, 0.75);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            z-index: 20;
+        }
+
+        .overlay.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 24px 20px;
+            text-align: center;
+            width: 85%;
+            max-width: 320px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+            transform: translateY(20px);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .overlay.show .glass-panel {
+            transform: translateY(0);
+        }
+
+        .game-over-title {
+            font-size: 24px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #ff8a00, #e52e71);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 15px;
+            letter-spacing: 1px;
+        }
+
+        .final-score-container {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 20px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 16px;
+            padding: 12px 8px;
+        }
+
+        .final-score-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .final-score-label {
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.4);
+            margin-bottom: 4px;
+        }
+
+        .final-score-val {
+            font-size: 20px;
+            font-weight: 800;
+            color: #fff;
+        }
+
+        #restart-btn {
+            width: 100%;
+            background: linear-gradient(135deg, #e52e71, #ff8a00);
+            border: none;
+            outline: none;
+            color: white;
+            padding: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 10px 20px rgba(229, 46, 113, 0.3);
+            transition: transform 0.1s, box-shadow 0.2s;
+        }
+
+        #restart-btn:active {
+            transform: scale(0.96);
+            box-shadow: 0 5px 10px rgba(229, 46, 113, 0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- HUD Overlay -->
+    <div id="hud">
+        <div class="score-container">
+            <div class="score-box">
+                <span class="score-label">SCORE</span>
+                <span id="score-val" class="score-number">0</span>
+            </div>
+            <div class="score-box">
+                <span class="score-label">BEST</span>
+                <span id="best-val" class="score-number">0</span>
+            </div>
+        </div>
+        <button id="sound-btn">🔊</button>
+    </div>
+
+    <!-- Canvas for Gameplay -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="overlay">
+        <div class="glass-panel">
+            <h2 class="game-over-title">游戏结束</h2>
+            <div class="final-score-container">
+                <div class="final-score-item">
+                    <span class="final-score-label">最终得分</span>
+                    <span id="final-score-val" class="final-score-val">0</span>
+                </div>
+                <div class="final-score-item">
+                    <span class="final-score-label">历史最高</span>
+                    <span id="final-best-val" class="final-score-val">0</span>
+                </div>
+            </div>
+            <button id="restart-btn">重新开始</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Sound Synthesizer (Web Audio API) ---
+        const AudioSynth = {
+            ctx: null,
+            muted: false,
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                // Resume if suspended (browser security policies)
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+            toggleMute() {
+                this.muted = !this.muted;
+                document.getElementById('sound-btn').innerText = this.muted ? '🔇' : '🔊';
+                this.init();
+            },
+            playDrop() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(260, now);
+                osc.frequency.exponentialRampToValueAtTime(70, now + 0.18);
+                
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start(now);
+                osc.stop(now + 0.18);
+            },
+            playMerge(level) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                
+                // Frequency rises with higher merge levels
+                const baseFreq = 200 * Math.pow(1.13, level);
+                
+                // Bubble sound arpeggio
+                const intervals = [1, 1.25, 1.5]; // Major triad chord
+                intervals.forEach((ratio, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(baseFreq * ratio, now + i * 0.03);
+                    osc.frequency.exponentialRampToValueAtTime(baseFreq * ratio * 1.5, now + i * 0.03 + 0.12);
+                    
+                    gain.gain.setValueAtTime(0.08, now + i * 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.002, now + i * 0.03 + 0.12);
+                    
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    
+                    osc.start(now + i * 0.03);
+                    osc.stop(now + i * 0.03 + 0.12);
+                });
+            },
+            playGameOver() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                const filter = this.ctx.createBiquadFilter();
+                
+                osc.type = 'sawtooth';
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(350, now);
+                
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.linearRampToValueAtTime(50, now + 0.8);
+                
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+                
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start(now);
+                osc.stop(now + 0.8);
+            }
+        };
+
+        // --- 2. Game Setup & Constants ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Logic Virtual Canvas Coordinates (3:4 aspect ratio)
+        const GAME_WIDTH = 600;
+        const GAME_HEIGHT = 800;
+        const DEAD_LINE_Y = 120; // 15% of Height (800 * 0.15)
+
+        // Fruit Definitions
+        const FRUIT_DEFS = [
+            { level: 1, name: '葡萄', emoji: '🍇', color: '#8A2BE2', radiusRatio: 0.04, score: 1 },
+            { level: 2, name: '樱桃', emoji: '🍒', color: '#DE3163', radiusRatio: 0.055, score: 2 },
+            { level: 3, name: '橘子', emoji: '🍊', color: '#FF7F50', radiusRatio: 0.07, score: 3 },
+            { level: 4, name: '柠檬', emoji: '🍋', color: '#FFF700', radiusRatio: 0.09, score: 4 },
+            { level: 5, name: '猕猴桃', emoji: '🥝', color: '#4CBB17', radiusRatio: 0.115, score: 5 },
+            { level: 6, name: '番茄', emoji: '🍅', color: '#FF6347', radiusRatio: 0.14, score: 6 },
+            { level: 7, name: '桃子', emoji: '🍑', color: '#FFB7C5', radiusRatio: 0.17, score: 7 },
+            { level: 8, name: '菠萝', emoji: '🍍', color: '#FFD700', radiusRatio: 0.205, score: 8 },
+            { level: 9, name: '椰子', emoji: '🥥', color: '#8B4513', radiusRatio: 0.24, score: 9 },
+            { level: 10, name: '半个西瓜', emoji: '🍉', color: '#E32636', radiusRatio: 0.28, score: 10 },
+            { level: 11, name: '大西瓜', emoji: '🍉', color: '#228B22', radiusRatio: 0.33, score: 20 }
+        ];
+
+        // System state variables
+        let scale = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem('watermelon_best_score')) || 0;
+        document.getElementById('best-val').innerText = bestScore;
+
+        let fruits = [];
+        let particles = [];
+        let mergesToProcess = [];
+        let shockwaves = []; // Active shockwave rings
+        let idCounter = 0;
+
+        let preparingFruit = null;
+        let isDragging = false;
+        let canThrow = true;
+        let gameOver = false;
+        let dangerTimer = 0; // Cumulative time in warning state
+
+        // --- 3. Screen Adaptation / Layout Scaling ---
+        function resize() {
+            const pixelRatio = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * pixelRatio;
+            canvas.height = window.innerHeight * pixelRatio;
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+
+            // Find best scale to center 3:4 game area inside screen
+            let scaleX = canvas.width / GAME_WIDTH;
+            let scaleY = canvas.height / GAME_HEIGHT;
+            scale = Math.min(scaleX, scaleY);
+
+            // Compute margins to keep game centered
+            offsetX = (canvas.width - GAME_WIDTH * scale) / 2;
+            offsetY = (canvas.height - GAME_HEIGHT * scale) / 2;
+        }
+
+        // Translate screen touch/mouse coordinate to logic coordinate
+        function screenToLogical(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const px = (clientX - rect.left) * (window.devicePixelRatio || 1);
+            const py = (clientY - rect.top) * (window.devicePixelRatio || 1);
+            return {
+                x: (px - offsetX) / scale,
+                y: (py - offsetY) / scale
+            };
+        }
+
+        // --- 4. Game Logic Helpers ---
+        function spawnPreparingFruit() {
+            if (gameOver) return;
+
+            // Next fruit is level 1 to 5 random
+            const level = Math.floor(Math.random() * 5) + 1;
+            const def = FRUIT_DEFS[level - 1];
+            const radius = GAME_WIDTH * def.radiusRatio;
+
+            preparingFruit = {
+                id: ++idCounter,
+                level: level,
+                name: def.name,
+                emoji: def.emoji,
+                color: def.color,
+                radius: radius,
+                x: GAME_WIDTH / 2,
+                y: 60, // suspended at logical y = 60
+                vx: 0,
+                vy: 0,
+                isStatic: true,
+                spawnTime: Date.now(),
+                toDestroy: false,
+                visualScale: 0.8, // start at scale 0.8 (refined pop-in)
+                scaleVel: 0
+            };
+
+            fruits.push(preparingFruit);
+            canThrow = true;
+        }
+
+        function clampPreparingFruitX(x) {
+            if (!preparingFruit) return;
+            const r = preparingFruit.radius;
+            // Clamp horizontal coordinate between left and right walls
+            preparingFruit.x = Math.max(r, Math.min(GAME_WIDTH - r, x));
+        }
+
+        function triggerGameOver() {
+            gameOver = true;
+            AudioSynth.playGameOver();
+            
+            // Show Game Over HTML Overlay
+            document.getElementById('final-score-val').innerText = score;
+            document.getElementById('final-best-val').innerText = bestScore;
+            document.getElementById('game-over-screen').classList.add('show');
+        }
+
+        function restartGame() {
+            score = 0;
+            fruits = [];
+            particles = [];
+            mergesToProcess = [];
+            shockwaves = [];
+            dangerTimer = 0;
+            gameOver = false;
+            preparingFruit = null;
+            isDragging = false;
+            canThrow = true;
+
+            document.getElementById('score-val').innerText = '0';
+            document.getElementById('game-over-screen').classList.remove('show');
+
+            AudioSynth.playMerge(4); // Play a cute starting sweep sound
+            spawnPreparingFruit();
+        }
+
+        function spawnMergeEffect(x, y, level) {
+            const color = FRUIT_DEFS[Math.min(10, level - 1)].color;
+            const r = GAME_WIDTH * FRUIT_DEFS[Math.min(10, level - 1)].radiusRatio;
+            
+            // Spawn an expanding shockwave ring
+            shockwaves.push({
+                x: x,
+                y: y,
+                radius: 0,
+                maxRadius: r * 2.2,
+                color: color,
+                alpha: 0.85
+            });
+
+            // Explode 20 colorful vector particles
+            for (let i = 0; i < 20; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 60 + Math.random() * 180;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    color: color,
+                    alpha: 1.0,
+                    radius: 2 + Math.random() * 4,
+                    life: 0.35 + Math.random() * 0.25
+                });
+            }
+        }
+
+        // --- 5. Custom 2D Rigid Body Physics Engine ---
+        function updatePhysics(dt) {
+            const RESTITUTION = 0.45; // Bounce off boundaries (more rigid/elastic)
+            const AIR_RESISTANCE = 1.0; // No air drag (snappy pure gravity)
+            const ROLLING_FRICTION = Math.pow(0.99, dt * 60); // Reduced floor rolling friction (rolls very smoothly)
+            const GRAVITY = 2300; // Snappy falling gravity (1.2x faster than 1872)
+
+            // A. Update positions and boundary constraints
+            for (let i = 0; i < fruits.length; i++) {
+                const f = fruits[i];
+                if (f.isStatic) continue;
+
+                // Apply Gravity
+                f.vy += GRAVITY * dt;
+
+                // Apply Air resistance (decay speed)
+                f.vx *= AIR_RESISTANCE;
+                f.vy *= AIR_RESISTANCE;
+
+                // Integrate velocity to position
+                f.x += f.vx * dt;
+                f.y += f.vy * dt;
+
+                // Boundaries collision resolution (Left, Right, Bottom walls)
+                if (f.x - f.radius < 0) {
+                    f.x = f.radius;
+                    f.vx = -f.vx * RESTITUTION;
+                } else if (f.x + f.radius > GAME_WIDTH) {
+                    f.x = GAME_WIDTH - f.radius;
+                    f.vx = -f.vx * RESTITUTION;
+                }
+
+                if (f.y + f.radius > GAME_HEIGHT) {
+                    f.y = GAME_HEIGHT - f.radius;
+                    f.vy = -f.vy * RESTITUTION;
+                    f.vx *= ROLLING_FRICTION; // Friction while touching floor
+                }
+            }
+
+            // B. Circle-to-Circle Collision Resolution
+            for (let i = 0; i < fruits.length; i++) {
+                for (let j = i + 1; j < fruits.length; j++) {
+                    const f1 = fruits[i];
+                    const f2 = fruits[j];
+
+                    if (f1.isStatic || f2.isStatic) continue;
+
+                    let dx = f2.x - f1.x;
+                    let dy = f2.y - f1.y;
+                    const distSq = dx * dx + dy * dy;
+                    const rSum = f1.radius + f2.radius;
+
+                    if (distSq < rSum * rSum) {
+                        // Mass represented by Radius (linear) to make large fruits much more responsive and bouncy
+                        const m1 = f1.radius;
+                        const m2 = f2.radius;
+                        const mSum = m1 + m2;
+
+                        // Break perfect vertical alignment to prevent balancing/sticking on top (12 o'clock)
+                        if (Math.abs(dx) < 1.5) {
+                            const nudgeDir = dx === 0 ? (Math.random() > 0.5 ? 1 : -1) : (dx > 0 ? 1 : -1);
+                            const nudgeVel = nudgeDir * (25 + Math.random() * 25);
+                            f1.vx -= nudgeVel * (m2 / mSum);
+                            f2.vx += nudgeVel * (m1 / mSum);
+                            dx += nudgeDir * 0.6;
+                        }
+
+                        let dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist === 0) {
+                            dist = 0.1;
+                        }
+
+                        const overlap = rSum - dist;
+                        const nx = dx / dist; // Collision normal
+                        const ny = dy / dist;
+
+                        // 1. Resolve overlap (Positional correction to prevent sink/overlap)
+                        const corrX = nx * overlap;
+                        const corrY = ny * overlap;
+
+                        f1.x -= corrX * (m2 / mSum);
+                        f1.y -= corrY * (m2 / mSum);
+                        f2.x += corrX * (m1 / mSum);
+                        f2.y += corrY * (m1 / mSum);
+
+                        // 2. Elastic impulse response
+                        const rvx = f2.vx - f1.vx;
+                        const rvy = f2.vy - f1.vy;
+                        const velAlongNormal = rvx * nx + rvy * ny;
+
+                        // Resolve speed change if they are moving towards each other
+                        if (velAlongNormal < 0) {
+                            const restitutionFruits = 0.40; // Increased fruit-to-fruit elasticity (more rigid bounce)
+                            let impulse = -(1 + restitutionFruits) * velAlongNormal;
+                            impulse /= (1 / m1 + 1 / m2);
+
+                            f1.vx -= (impulse / m1) * nx;
+                            f1.vy -= (impulse / m1) * ny;
+                            f2.vx += (impulse / m2) * nx;
+                            f2.vy += (impulse / m2) * ny;
+
+                            // Decreased contact friction to make them roll smoothly
+                            const tx = -ny;
+                            const ty = nx;
+                            const velAlongTangent = rvx * tx + rvy * ty;
+                            const fImp = velAlongTangent * 0.02;
+
+                            f1.vx += fImp * tx * (m2 / mSum);
+                            f1.vy += fImp * ty * (m2 / mSum);
+                            f2.vx -= fImp * tx * (m1 / mSum);
+                            f2.vy -= fImp * ty * (m1 / mSum);
+                        }
+
+                        // 3. Merging check
+                        if (f1.level === f2.level && !f1.toDestroy && !f2.toDestroy) {
+                            f1.toDestroy = true;
+                            f2.toDestroy = true;
+
+                            // Queue merge event at center point
+                            mergesToProcess.push({
+                                x: (f1.x + f2.x) / 2,
+                                y: (f1.y + f2.y) / 2,
+                                level: f1.level,
+                                vx: (f1.vx * m1 + f2.vx * m2) / mSum,
+                                vy: (f1.vy * m1 + f2.vy * m2) / mSum
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        function updateGameLogic(dt) {
+            // A. Process merges queued in physics loop
+            while (mergesToProcess.length > 0) {
+                const m = mergesToProcess.shift();
+                const nextLevel = m.level + 1;
+                let scoreGained = 0;
+
+                if (m.level === 11) {
+                    // Level 11 + Level 11 = Disappear & Score 40 pts
+                    scoreGained = 40;
+                    AudioSynth.playMerge(12); // Special chime
+                } else {
+                    scoreGained = FRUIT_DEFS[nextLevel - 1].score;
+                    AudioSynth.playMerge(nextLevel);
+
+                    // Spawn Next Level Fruit
+                    const newRadius = GAME_WIDTH * FRUIT_DEFS[nextLevel - 1].radiusRatio;
+                    const newFruit = {
+                        id: ++idCounter,
+                        level: nextLevel,
+                        name: FRUIT_DEFS[nextLevel - 1].name,
+                        emoji: FRUIT_DEFS[nextLevel - 1].emoji,
+                        color: FRUIT_DEFS[nextLevel - 1].color,
+                        radius: newRadius,
+                        x: m.x,
+                        // Prevent spawning below floor boundary
+                        y: Math.min(m.y, GAME_HEIGHT - newRadius),
+                        vx: m.vx * 0.85, // Conserve 85% momentum (no sticky stop on merge)
+                        vy: m.vy * 0.85,
+                        isStatic: false,
+                        spawnTime: Date.now(),
+                        toDestroy: false,
+                        visualScale: 0.8,
+                        scaleVel: 0
+                    };
+
+                    fruits.push(newFruit);
+                    spawnMergeEffect(m.x, m.y, nextLevel);
+                }
+
+                // Update score
+                score += scoreGained;
+                document.getElementById('score-val').innerText = score;
+                if (score > bestScore) {
+                    bestScore = score;
+                    document.getElementById('best-val').innerText = bestScore;
+                    localStorage.setItem('watermelon_best_score', bestScore);
+                }
+            }
+
+            // B. Clean up deleted fruits
+            fruits = fruits.filter(f => !f.toDestroy);
+
+            // C. Update visual scaling for all fruits (fast exponential ease-out to 1.0)
+            for (let i = 0; i < fruits.length; i++) {
+                const f = fruits[i];
+                if (f.visualScale === undefined) {
+                    f.visualScale = 1.0;
+                }
+                if (f.visualScale < 1.0) {
+                    f.visualScale += (1.0 - f.visualScale) * 22 * dt;
+                    if (f.visualScale > 0.999) {
+                        f.visualScale = 1.0;
+                    }
+                }
+            }
+
+            // D. Update particle effects
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 150 * dt; // gravity on particles
+                p.alpha -= dt / p.life;
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // E. Update shockwave rings
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const s = shockwaves[i];
+                s.radius += s.maxRadius * 4.5 * dt; // expand quickly
+                s.alpha -= dt * 2.5; // fade out in ~0.4s
+                if (s.alpha <= 0 || s.radius >= s.maxRadius) {
+                    shockwaves.splice(i, 1);
+                }
+            }
+
+            // G. Danger warning logic
+            if (gameOver) return;
+
+            let inDanger = false;
+            const now = Date.now();
+            for (let i = 0; i < fruits.length; i++) {
+                const f = fruits[i];
+                if (f.isStatic) continue;
+
+                // Rules: top of fruit is above DEAD_LINE_Y (120) & settled for > 1.5 seconds
+                if ((f.y - f.radius) < DEAD_LINE_Y && (now - f.spawnTime) > 1500) {
+                    inDanger = true;
+                    break;
+                }
+            }
+
+            if (inDanger) {
+                dangerTimer += dt;
+                if (dangerTimer >= 2.5) {
+                    triggerGameOver();
+                }
+            } else {
+                dangerTimer = 0;
+            }
+        }
+
+        // --- 6. Main Draw Loop ---
+        function draw() {
+            // Clear entire screen
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Center game coordinate system in canvas
+            ctx.save();
+
+            ctx.translate(offsetX, offsetY);
+            ctx.scale(scale, scale);
+
+            // A. Draw Game Background Gradient
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+            bgGrad.addColorStop(0, '#0d0d1e');
+            bgGrad.addColorStop(0.5, '#12122b');
+            bgGrad.addColorStop(1, '#080811');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            // B. Draw Background Grid (Subtle visual polish)
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+            ctx.lineWidth = 1;
+            for (let x = 50; x < GAME_WIDTH; x += 50) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, GAME_HEIGHT);
+                ctx.stroke();
+            }
+            for (let y = 50; y < GAME_HEIGHT; y += 50) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(GAME_WIDTH, y);
+                ctx.stroke();
+            }
+
+            // C. Draw Warning Line (Dashed, glows red during warning state)
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([8, 6]);
+            if (dangerTimer > 0) {
+                const pulse = Math.abs(Math.sin(Date.now() / 150));
+                ctx.strokeStyle = `rgba(229, 46, 113, ${0.4 + 0.6 * pulse})`;
+                ctx.lineWidth = 3;
+            } else {
+                ctx.strokeStyle = 'rgba(229, 46, 113, 0.4)';
+                ctx.lineWidth = 2;
+            }
+            ctx.moveTo(0, DEAD_LINE_Y);
+            ctx.lineTo(GAME_WIDTH, DEAD_LINE_Y);
+            ctx.stroke();
+            ctx.restore();
+
+            // D. Draw Bounding Walls
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.moveTo(0, 0);
+            ctx.lineTo(0, GAME_HEIGHT);
+            ctx.lineTo(GAME_WIDTH, GAME_HEIGHT);
+            ctx.lineTo(GAME_WIDTH, 0);
+            ctx.stroke();
+
+            // E. Draw Fruits (Shiny vector circle backgrounds + emoji centers, supporting visual scale)
+            for (let i = 0; i < fruits.length; i++) {
+                const f = fruits[i];
+                if (f.visualScale === undefined) {
+                    f.visualScale = 1.0;
+                }
+
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.scale(f.visualScale, f.visualScale);
+                
+                // Outer glow & soft shadow
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 5;
+
+                // Color layer (Restored!)
+                ctx.beginPath();
+                ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+                ctx.fillStyle = f.color;
+                ctx.fill();
+
+                // Reset shadow for overlays
+                ctx.shadowColor = 'transparent';
+                ctx.shadowBlur = 0;
+                ctx.shadowOffsetY = 0;
+
+                // 3D Spherical Radial Highlight (Restored!)
+                const grad = ctx.createRadialGradient(
+                    -f.radius * 0.3, -f.radius * 0.3, f.radius * 0.1,
+                    0, 0, f.radius
+                );
+                grad.addColorStop(0, 'rgba(255, 255, 255, 0.4)');
+                grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.05)');
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0.25)');
+                ctx.beginPath();
+                ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+                ctx.fillStyle = grad;
+                ctx.fill();
+
+                // Rim outline (Restored!)
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // Center Emoji (relative size)
+                ctx.font = `bold ${f.radius * 1.15}px system-ui, -apple-system, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                // Slight vertical offset for emoji center align
+                ctx.fillText(f.emoji, 0, f.radius * 0.05);
+
+                ctx.restore();
+            }
+
+            // F. Draw Particles
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // G. Draw Shockwave Rings
+            for (let i = 0; i < shockwaves.length; i++) {
+                const s = shockwaves[i];
+                ctx.save();
+                ctx.globalAlpha = s.alpha;
+                ctx.strokeStyle = s.color;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = s.color;
+                ctx.globalAlpha = s.alpha * 0.15;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // H. Pulse Vignette Overlay during Warning State
+            if (dangerTimer > 0) {
+                const pulse = Math.abs(Math.sin(Date.now() / 150));
+                const intensity = Math.min(1, dangerTimer / 1.5);
+                ctx.strokeStyle = `rgba(229, 46, 113, ${0.05 + 0.15 * pulse * intensity})`;
+                ctx.lineWidth = 16;
+                ctx.strokeRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+            }
+
+            ctx.restore();
+        }
+
+        // --- 7. Gameplay Loop ---
+        let lastTime = 0;
+        function loop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            let dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+
+            // Cap elapsed frame time to prevent physics clipping/explosion on lag
+            if (dt > 0.1) dt = 0.1;
+
+            // Sub-stepping for maximum rigid body physics stability
+            const SUB_STEPS = 8;
+            const subDt = dt / SUB_STEPS;
+            for (let step = 0; step < SUB_STEPS; step++) {
+                updatePhysics(subDt);
+            }
+
+            updateGameLogic(dt);
+            draw();
+
+            requestAnimationFrame(loop);
+        }
+
+        // --- 8. Unified Pointer/Touch Interactions ---
+        function handlePointerStart(clientX, clientY) {
+            if (gameOver || !preparingFruit) return;
+            isDragging = true;
+            const logPos = screenToLogical(clientX, clientY);
+            clampPreparingFruitX(logPos.x);
+            AudioSynth.init(); // Initialize audio context on first click/tap
+        }
+
+        function handlePointerMove(clientX, clientY) {
+            if (!isDragging || !preparingFruit) return;
+            const logPos = screenToLogical(clientX, clientY);
+            clampPreparingFruitX(logPos.x);
+        }
+
+        function handlePointerEnd() {
+            if (!isDragging || !preparingFruit || !canThrow) return;
+            isDragging = false;
+            canThrow = false;
+
+            // Release fruit from preparation area
+            preparingFruit.isStatic = false;
+            preparingFruit.spawnTime = Date.now(); // reset timer from release point
+            preparingFruit = null;
+
+            AudioSynth.playDrop();
+
+            // Cool down for 0.35s before spawning next fruit (snappier gameplay)
+            setTimeout(spawnPreparingFruit, 350);
+        }
+
+        // Mouse Events
+        window.addEventListener('mousedown', (e) => {
+            if (e.target.id === 'sound-btn' || e.target.id === 'restart-btn') return;
+            handlePointerStart(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            handlePointerMove(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('mouseup', () => {
+            handlePointerEnd();
+        });
+
+        // Touch Events (Blocks default browser pinch-to-zoom/scroll scrolling)
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (e.touches.length > 0) {
+                handlePointerStart(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length > 0) {
+                handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            handlePointerEnd();
+        }, { passive: false });
+
+        // HUD Interactions
+        document.getElementById('sound-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            AudioSynth.toggleMute();
+        });
+
+        document.getElementById('sound-btn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            AudioSynth.toggleMute();
+        }, { passive: false });
+
+        document.getElementById('restart-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            restartGame();
+        });
+
+        document.getElementById('restart-btn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            restartGame();
+        }, { passive: false });
+
+        // --- 9. Start Game ---
+        window.addEventListener('resize', resize);
+        
+        // Initial setup
+        resize();
+        spawnPreparingFruit();
+        
+        // Start animation frame loop
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>
